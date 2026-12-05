@@ -111,15 +111,18 @@ export function CorpusTable({
                   isSelected && 'bg-accent',
                 )}
               >
-                <td className="w-10 px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                  <input
-                    type="checkbox"
-                    aria-label={`Select ${row.corpus_id}`}
-                    className="h-4 w-4"
-                    checked={checked.has(row.corpus_id)}
-                    onChange={() => undefined}
-                    onClick={(e) => toggle(row.corpus_id, e.shiftKey)}
-                  />
+                <td className="w-12 p-0" onClick={(e) => e.stopPropagation()}>
+                  {/* The whole 48px cell is the tap target; the label forwards the tap to the box. */}
+                  <label className="flex h-12 w-12 cursor-pointer items-center justify-center">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${row.corpus_id}`}
+                      className="h-4 w-4"
+                      checked={checked.has(row.corpus_id)}
+                      onChange={() => undefined}
+                      onClick={(e) => toggle(row.corpus_id, e.shiftKey)}
+                    />
+                  </label>
                 </td>
                 {columns.map((col) => {
                   const field = corpusCollection.fieldAffordances[col.id];

@@ -1,8 +1,11 @@
 /**
  * CorporaSurface — create, list, select and delete corpora.
  */
+import { useMemo } from 'react';
 import { registry } from '@/commands/registry';
-import { appContext, selectedCorpus, useAppStore } from '@/state/store';
+import { appContext, checkedCorpusIds, selectedCorpus, useAppStore } from '@/state/store';
+import { deleteCorpora } from '@/commands/selection';
+import type { Result } from 'acture';
 import { CorpusTable } from '@/components/CorpusTable';
 import { CorpusDetail } from '@/components/CorpusDetail';
 import { Button } from '@/components/ui/button';
@@ -11,8 +14,21 @@ export function CorporaSurface() {
   const corpora = useAppStore((s) => s.corpora);
   const selectedId = useAppStore((s) => s.selectedCorpusId);
   const selected = useAppStore(selectedCorpus);
-  const checked = useAppStore((s) => s.checkedCorpusIds);
+  const checkedRaw = useAppStore((s) => s.checkedCorpusIds);
+  const checked = useMemo(
+    () => checkedCorpusIds({ corpora, checkedCorpusIds: checkedRaw }),
+    [corpora, checkedRaw],
+  );
   const busy = useAppStore((s) => s.busy);
+
+  /** Say why nothing happened (a refused or stale dispatch); a "no" from the person is silent. */
+  const report = (result: Result<unknown>) => {
+    if (!result.ok && result.error.code !== 'declined') {
+      useAppStore.setState({
+        notice: { kind: 'error', message: result.error.message },
+      });
+    }
+  };
 
   const check = (ids: string[], on: boolean) =>
     useAppStore.setState((s) => {
@@ -61,14 +77,12 @@ export function CorporaSurface() {
               disabled={busy != null}
               data-command="app.corpus.deleteSelected"
               onClick={() => {
-                void registry.dispatch(
-                  'app.corpus.deleteSelected',
-                  {},
-                  appContext(),
-                );
+                void registry
+                  .dispatch('app.corpus.deleteSelected', {}, appContext())
+                  .then(report);
               }}
             >
-              Delete {checked.length} {checked.length === 1 ? 'corpus' : 'corpora'}
+              {deleteCorpora.verb(checked.length, undefined)}
             </Button>
           </div>
         </div>
@@ -87,11 +101,13 @@ export function CorporaSurface() {
         }}
         onDelete={(id) => {
           // A delete of one is a selection of one, through the same command and the same question.
-          void registry.dispatch(
-            'app.corpus.deleteSelected',
-            { selection: { kind: 'ids', ids: [id] } },
-            appContext(),
-          );
+          void registry
+            .dispatch(
+              'app.corpus.deleteSelected',
+              { selection: { kind: 'ids', ids: [id] } },
+              appContext(),
+            )
+            .then(report);
         }}
       />
     </div>

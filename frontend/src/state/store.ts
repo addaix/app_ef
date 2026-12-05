@@ -61,6 +61,8 @@ export type TranscriptItem =
  * `confirm` seam), so even an AI-originated dispatch waits for a human yes.
  */
 export interface ConfirmRequest {
+  /** Distinguishes one question from the next, so the dialog remounts for each. */
+  id: number;
   question: string;
   /** The button text: the verb with the count ("Delete 3 corpora"). */
   confirmLabel: string;
@@ -123,6 +125,14 @@ const initialState: AppState = {
 
 /** The zustand store. State-only — mutate via `useAppStore.setState`. */
 export const useAppStore = create<AppState>()(() => ({ ...initialState }));
+
+/** The ticked corpora that still exist (ids of corpora gone elsewhere are ignored). */
+export function checkedCorpusIds(
+  state: Pick<AppState, 'corpora' | 'checkedCorpusIds'>,
+): string[] {
+  const present = new Set(state.corpora.map((c) => c.corpus_id));
+  return state.checkedCorpusIds.filter((id) => present.has(id));
+}
 
 /** The currently selected corpus, or `undefined`. */
 export function selectedCorpus(state: AppState): CorpusInfo | undefined {

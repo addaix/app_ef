@@ -30,7 +30,7 @@ test('select, confirm with the count, and delete', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Delete 3 corpora' }).click();
   const dialog = page.getByRole('alertdialog');
-  await expect(dialog).toContainText('3');
+  await expect(dialog).toContainText('Delete 3 corpora? This cannot be undone.');
   await expect(dialog.getByRole('button', { name: 'Delete 3 corpora' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
 
@@ -99,4 +99,65 @@ test('a command dispatch cannot delete until the person says yes', async ({ page
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete 2 corpora' }).click();
   expect((await again).ok).toBe(true);
   expect(backend.corpora.map((c) => c.corpus_id)).toEqual(['c', 'd']);
+});
+
+test('Escape says no', async ({ page }) => {
+  const backend = await mockBackend(page, { corpora: CORPORA });
+  await page.goto('/');
+  await page.getByLabel('Select a', { exact: true }).click();
+  await page.getByRole('button', { name: 'Delete 1 corpus' }).click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(backend.corpora).toHaveLength(4);
+});
+
+test('more than ten corpora ask the person to type the count', async ({ page }) => {
+  const many = Array.from({ length: 12 }, (_, i) => corpus(`c${i}`));
+  const backend = await mockBackend(page, { corpora: many });
+  await page.goto('/');
+  await page.getByLabel('Select all corpora').click();
+  await page.getByRole('button', { name: 'Delete 12 corpora' }).click();
+  const dialog = page.getByRole('alertdialog');
+  const confirm = dialog.getByRole('button', { name: 'Delete 12 corpora' });
+  await expect(confirm).toBeDisabled();
+  await dialog.getByRole('textbox').fill('11');
+  await expect(confirm).toBeDisabled();
+  await dialog.getByRole('textbox').fill('12');
+  await confirm.click();
+  await expect(page.getByText('12 corpora deleted.')).toBeVisible();
+  expect(backend.corpora).toHaveLength(0);
+});
+
+test('a failed delete is reported and stays ticked', async ({ page }) => {
+  const backend = await mockBackend(page, { corpora: CORPORA, failDelete: ['b'] });
+  await page.goto('/');
+  await page.getByLabel('Select all corpora').click();
+  await page.getByRole('button', { name: 'Delete 4 corpora' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete 4 corpora' }).click();
+  await expect(page.getByText(/Deleted 3 of 4\. 1 failed/)).toBeVisible();
+  expect(backend.corpora.map((c) => c.corpus_id)).toEqual(['b']);
+  await expect(page.getByText('1 selected')).toBeVisible();
+});
+
+test('a second dispatch cannot replace the question the person is reading', async ({ page }) => {
+  const backend = await mockBackend(page, { corpora: CORPORA });
+  await page.goto('/');
+  await expect(page.getByLabel('Select all corpora')).toBeVisible();
+  const dispatch = (ids: string[]) =>
+    page.evaluate(
+      (ids) =>
+        (window as WithRegistry).__actureRegistry!.dispatch('app.corpus.deleteSelected', {
+          selection: { kind: 'ids', ids },
+        }),
+      ids,
+    );
+  const first = dispatch(['a']);
+  await expect(page.getByRole('alertdialog')).toContainText('Delete 1 corpus');
+  const second = await dispatch(['a', 'b', 'c']);
+  expect(second.ok).toBe(false); // refused: not the question on screen
+  await expect(page.getByRole('alertdialog')).toContainText('Delete 1 corpus');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+  expect((await first).ok).toBe(false);
+  expect(backend.corpora).toHaveLength(4);
 });

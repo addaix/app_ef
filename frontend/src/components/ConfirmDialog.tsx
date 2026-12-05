@@ -25,7 +25,7 @@ export function ConfirmDialog() {
   const ready = !request.typeToConfirm || typed.trim() === String(request.count);
 
   return (
-    <Modal open onClose={() => request.resolve(false)} className="max-w-md">
+    <Modal key={request.id} open onClose={() => request.resolve(false)} className="max-w-md">
       <div
         role="alertdialog"
         aria-modal="true"

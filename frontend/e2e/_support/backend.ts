@@ -36,6 +36,8 @@ export interface MockBackendOptions {
   /** The `CorpusInfo` `POST /create_corpus` returns — and appends to the
    *  served list. Omit to make `create_corpus` fail with a 503. */
   createCorpus?: MockCorpus;
+  /** Corpus ids whose `POST /delete_corpus` fails with a 503. */
+  failDelete?: string[];
   /** Hits `POST /search` returns. Default: `[]`. */
   search?: unknown[];
   /** Segments `POST /retrieve` returns. Default: `[]`. */
@@ -88,6 +90,9 @@ export async function mockBackend(
     const body = (route.request().postDataJSON() ?? {}) as {
       corpus_id?: string;
     };
+    if (options.failDelete?.includes(body.corpus_id ?? '')) {
+      return route.fulfill(notMocked('delete_corpus'));
+    }
     state.corpora = state.corpora.filter(
       (c) => c.corpus_id !== body.corpus_id,
     );
