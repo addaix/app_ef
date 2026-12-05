@@ -11,7 +11,7 @@ import { mockBackend } from './_support/backend';
 const EXPECTED_COMMAND_IDS = [
   'app.corpus.create',
   'app.corpus.select',
-  'app.corpus.delete',
+  'app.corpus.deleteSelected',
   'app.search.run',
   'app.corpus.explore',
   'app.rag.retrieve',

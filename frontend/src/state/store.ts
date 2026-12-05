@@ -55,6 +55,21 @@ export type TranscriptItem =
   /** A turn-level failure (model call or stream error). */
   | { kind: 'error'; text: string };
 
+/**
+ * A question the person must answer before something irreversible runs.
+ * `resolve` settles the promise a command is awaiting (acture/selection's
+ * `confirm` seam), so even an AI-originated dispatch waits for a human yes.
+ */
+export interface ConfirmRequest {
+  question: string;
+  /** The button text: the verb with the count ("Delete 3 corpora"). */
+  confirmLabel: string;
+  /** Ask the person to type `count` before the button enables. */
+  typeToConfirm: boolean;
+  count: number;
+  resolve: (yes: boolean) => void;
+}
+
 export interface AppState {
   /** Every registered corpus (mirror of the backend's `list_corpora`). */
   corpora: CorpusInfo[];
@@ -68,6 +83,10 @@ export interface AppState {
   exploreResult: ExploreResult | null;
   /** The query text that produced the last search / retrieve results. */
   lastQuery: string;
+  /** The corpora ticked in the table, in table order (distinct from the active corpus). */
+  checkedCorpusIds: string[];
+  /** The question awaiting a person's yes or no, or `null`. */
+  confirmRequest: ConfirmRequest | null;
   /** Which surface is showing. */
   activeSurface: Surface;
   /** Whether the command palette modal is open. */
@@ -91,6 +110,8 @@ const initialState: AppState = {
   retrieveResults: null,
   exploreResult: null,
   lastQuery: '',
+  checkedCorpusIds: [],
+  confirmRequest: null,
   activeSurface: 'corpora',
   paletteOpen: false,
   createModalOpen: false,

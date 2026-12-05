@@ -15,7 +15,7 @@ import { useAppStore, type Surface } from '@/state/store';
 const SURFACE_FOR_COMMAND: Record<string, Surface> = {
   'app.corpus.create': 'corpora',
   'app.corpus.select': 'corpora',
-  'app.corpus.delete': 'corpora',
+  'app.corpus.deleteSelected': 'corpora',
   'app.search.run': 'search',
   'app.corpus.explore': 'explore',
   'app.rag.retrieve': 'rag',

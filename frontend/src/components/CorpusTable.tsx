@@ -5,6 +5,7 @@
  * (a single Zod schema) via `@zodal/ui`'s `toColumnDefs` and the
  * `@zodal/ui-shadcn` renderer set — no hand-written column list.
  */
+import { useRef } from 'react';
 import { toColumnDefs } from '@zodal/ui';
 import { createShadcnRegistry } from '@zodal/ui-shadcn';
 import { corpusCollection } from '@/schemas/corpus';
@@ -23,6 +24,10 @@ const renderers = createShadcnRegistry();
 export interface CorpusTableProps {
   rows: CorpusInfo[];
   selectedId: string | null;
+  /** The ids ticked for a bulk action (not the same as the active `selectedId`). */
+  checkedIds: readonly string[];
+  /** Tick or untick these ids (a Shift-click passes the whole range). */
+  onCheck: (ids: string[], checked: boolean) => void;
   onSelect: (corpusId: string) => void;
   onDelete: (corpusId: string) => void;
 }
@@ -30,9 +35,28 @@ export interface CorpusTableProps {
 export function CorpusTable({
   rows,
   selectedId,
+  checkedIds,
+  onCheck,
   onSelect,
   onDelete,
 }: CorpusTableProps) {
+  const anchor = useRef<string | null>(null);
+  const checked = new Set(checkedIds);
+  const allChecked = rows.length > 0 && rows.every((r) => checked.has(r.corpus_id));
+  const someChecked = checkedIds.length > 0 && !allChecked;
+
+  /** Tick one row; with Shift, the whole range from the last ticked row. */
+  const toggle = (id: string, shift: boolean) => {
+    const want = !checked.has(id);
+    const ids = rows.map((r) => r.corpus_id);
+    const from = anchor.current ? ids.indexOf(anchor.current) : -1;
+    const to = ids.indexOf(id);
+    const range =
+      shift && from >= 0 ? ids.slice(Math.min(from, to), Math.max(from, to) + 1) : [id];
+    onCheck(range, want);
+    anchor.current = id;
+  };
+
   if (rows.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
@@ -46,6 +70,23 @@ export function CorpusTable({
       <table className="w-full text-sm">
         <thead className="bg-muted/50 text-left">
           <tr>
+            <th className="w-10 px-3 py-2">
+              <input
+                type="checkbox"
+                aria-label="Select all corpora"
+                className="h-4 w-4"
+                checked={allChecked}
+                ref={(el) => {
+                  if (el) el.indeterminate = someChecked;
+                }}
+                onChange={() =>
+                  onCheck(
+                    rows.map((r) => r.corpus_id),
+                    !allChecked,
+                  )
+                }
+              />
+            </th>
             {columns.map((col) => (
               <th
                 key={col.id}
@@ -70,6 +111,16 @@ export function CorpusTable({
                   isSelected && 'bg-accent',
                 )}
               >
+                <td className="w-10 px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${row.corpus_id}`}
+                    className="h-4 w-4"
+                    checked={checked.has(row.corpus_id)}
+                    onChange={() => undefined}
+                    onClick={(e) => toggle(row.corpus_id, e.shiftKey)}
+                  />
+                </td>
                 {columns.map((col) => {
                   const field = corpusCollection.fieldAffordances[col.id];
                   const Cell = field

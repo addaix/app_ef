@@ -1,5 +1,6 @@
 /**
- * Corpus-lifecycle commands: create, select, delete.
+ * Corpus-lifecycle commands: create, select. (Deleting is a selection action:
+ * see `selection.ts`.)
  *
  * Each user-facing operation is one `defineCommand`. The command palette,
  * keyboard shortcuts, and (later) AI tool calling all project from these
@@ -72,38 +73,4 @@ export const selectCorpusCommand = defineCommand({
     useAppStore.setState({ selectedCorpusId: params.corpusId });
     return ok(params.corpusId);
   },
-});
-
-/** Drop a corpus and release its index. */
-export const deleteCorpusCommand = defineCommand({
-  id: 'app.corpus.delete',
-  title: 'Delete corpus',
-  description: 'Drop a corpus and release its index.',
-  category: 'Corpus',
-  icon: '🗑️',
-  params: z.object({
-    corpusId: z.string().describe('The corpus to delete.'),
-  }),
-  execute: (params) =>
-    runOp(
-      'Deleting corpus…',
-      async () => {
-        await api.deleteCorpus(params.corpusId);
-        return api.listCorpora();
-      },
-      (corpora) => {
-        const stillSelected =
-          useAppStore.getState().selectedCorpusId === params.corpusId
-            ? null
-            : useAppStore.getState().selectedCorpusId;
-        return {
-          corpora,
-          selectedCorpusId: stillSelected,
-          notice: {
-            kind: 'success',
-            message: `Corpus "${params.corpusId}" deleted.`,
-          },
-        };
-      },
-    ),
 });
