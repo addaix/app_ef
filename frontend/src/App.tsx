@@ -13,6 +13,7 @@ import { ExploreSurface } from '@/surfaces/ExploreSurface';
 import { RagSurface } from '@/surfaces/RagSurface';
 import { AssistantSurface } from '@/surfaces/AssistantSurface';
 import { CommandPaletteModal } from '@/components/CommandPaletteModal';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CreateCorpusModal } from '@/components/CreateCorpusModal';
 import { NoticeBar } from '@/components/NoticeBar';
 import { Spinner } from '@/components/ui/spinner';
@@ -120,8 +121,8 @@ export default function App() {
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-6xl gap-6 px-6 py-6">
-        <nav className="w-44 shrink-0 space-y-1">
+      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-4 md:flex-row md:gap-6 md:px-6 md:py-6">
+        <nav className="flex shrink-0 gap-1 overflow-x-auto md:block md:w-44 md:space-y-1">
           {SURFACES.map((tab) => {
             const disabled = tab.needsCorpus && !selectedCorpusId;
             return (
@@ -132,7 +133,7 @@ export default function App() {
                   useAppStore.setState({ activeSurface: tab.id })
                 }
                 className={cn(
-                  'flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors',
+                  'flex shrink-0 items-center gap-2 whitespace-nowrap md:w-full rounded-md px-3 py-2 text-sm transition-colors',
                   activeSurface === tab.id
                     ? 'bg-accent font-medium'
                     : 'text-muted-foreground hover:bg-accent/50',
@@ -150,6 +151,7 @@ export default function App() {
       </div>
 
       <CommandPaletteModal />
+      <ConfirmDialog />
       <CreateCorpusModal
         open={createModalOpen}
         onClose={() => useAppStore.setState({ createModalOpen: false })}
