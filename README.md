@@ -78,7 +78,7 @@ Backend environment variables:
 
 **Bring-your-own-key.** None of these is required. `create_corpus` accepts the
 caller's own OpenAI key via the `X-OpenAI-Key` request header (sent by the
-frontend from the key the user pastes into the Assistant panel). With no
+frontend from the OpenAI key the user keeps in the Assistant's AI settings). With no
 header and no server-side `OPENAI_API_KEY`, new corpora fall back to the
 keyless `hashing` embedder — so the backend runs with zero secrets and
 degrades to lexical search rather than failing. This is how the deployed

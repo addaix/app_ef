@@ -9,17 +9,19 @@
  * the registry decides.
  *
  * The model call runs **in the browser** (group decision: browser-direct)
- * against an OpenAI key the user pastes into the UI and that lives only in
- * this browser's `localStorage`. No app_ef server ever holds the key — the
- * trade-off of the browser-direct choice, fine for a no-users dev tool.
+ * with the person's own key, for the service and model they chose in the AI
+ * settings (`@addaix/byok`, see `@/api/aiSettings`): Anthropic, OpenAI or
+ * Google. No app_ef server ever holds the key — the trade-off of the
+ * browser-direct choice, fine for a no-users dev tool. A failure reaches the
+ * transcript as byok's plain sentence, which never contains the key.
  *
  * This module owns the engine; it streams its results straight into the
  * zustand store (the same pattern as `commands/op.ts`'s `runOp`), so the
  * `AssistantSurface` component is pure presentation.
  */
-import { streamText } from 'ai';
-import type { CoreMessage, Tool } from 'ai';
-import { createOpenAI } from '@ai-sdk/openai';
+import { stepCountIs, streamText } from 'ai';
+import type { ModelMessage, Tool } from 'ai';
+import { isModelCallError, type ServiceInfo } from '@addaix/byok';
 import { toAITools } from 'acture-ai-vercel';
 import { registry } from '@/commands/registry';
 import {
@@ -27,11 +29,7 @@ import {
   useAppStore,
   type TranscriptItem,
 } from '@/state/store';
-import { OPENAI_KEY_STORAGE } from '@/api/openaiKey';
-
-/** The chat model. Override with `VITE_APP_EF_CHAT_MODEL`. */
-const MODEL: string =
-  import.meta.env.VITE_APP_EF_CHAT_MODEL ?? 'gpt-4o-mini';
+import { adoptLegacyKey, aiSettings } from '@/api/aiSettings';
 
 /** Max model⇄tool round-trips per turn — enough for retrieve-then-answer. */
 const MAX_STEPS = 8;
@@ -62,25 +60,18 @@ a corpus from it.
 error, explain it plainly and suggest a fix; do not retry blindly.
 - Be concise.`;
 
-// ── API key (browser-direct; key lives only in this browser) ────────────────
+// ── The key (browser-direct; byok keeps it in this browser) ─────────────────
 
-let apiKey: string | null = localStorage.getItem(OPENAI_KEY_STORAGE);
-
-/** Whether an API key is available for the model call. */
-export function hasApiKey(): boolean {
-  return apiKey != null && apiKey.length > 0;
-}
-
-/** Persist the user's OpenAI key to this browser's `localStorage`. */
-export function saveApiKey(key: string): void {
-  apiKey = key.trim();
-  localStorage.setItem(OPENAI_KEY_STORAGE, apiKey);
-}
-
-/** Forget the stored key (removes it from `localStorage`). */
-export function forgetApiKey(): void {
-  apiKey = null;
-  localStorage.removeItem(OPENAI_KEY_STORAGE);
+/** Whether the chosen service has a key, so a call can be made (false when storage fails). */
+export async function hasApiKey(): Promise<boolean> {
+  await adoptLegacyKey();
+  try {
+    const settings = aiSettings();
+    const values = await settings.values();
+    return Boolean(await settings.revealKey(values['text.service']));
+  } catch {
+    return false;
+  }
 }
 
 // ── Conversation (the model's memory — not rendered) ─────────────────────────
@@ -88,7 +79,7 @@ export function forgetApiKey(): void {
 /** The running message history fed to the model. Distinct from the rendered
  *  transcript in the store: this carries tool-call/tool-result messages the
  *  model needs for context but the UI shows as compact chips. */
-let conversation: CoreMessage[] = [];
+let conversation: ModelMessage[] = [];
 
 /** Clear both the model's memory and the rendered transcript. */
 export function newConversation(): void {
@@ -183,6 +174,7 @@ function summarize(result: {
 
 /** Extract a readable message from a `fullStream` error part. */
 function errorMessage(error: unknown): string {
+  if (isModelCallError(error)) return error.message; // byok's sentence: never the key
   if (error instanceof Error) return error.message;
   if (typeof error === 'string') return error;
   return 'The assistant request failed.';
@@ -201,24 +193,34 @@ function errorMessage(error: unknown): string {
 export async function sendMessage(userText: string): Promise<void> {
   const text = userText.trim();
   if (!text || useAppStore.getState().assistantStreaming) return;
-  if (!hasApiKey() || apiKey == null) {
-    pushItem({ kind: 'error', text: 'Set an OpenAI API key first.' });
-    return;
-  }
 
   pushItem({ kind: 'user', text });
   useAppStore.setState({ assistantStreaming: true });
   conversation.push({ role: 'user', content: text });
 
+  // Kept for mapping a failure to byok's plain sentence (never the key).
+  let chosen: { service: ServiceInfo; model: string } | undefined;
+  let toPlain: ((error: unknown, service: ServiceInfo, o: { model: string }) => unknown) | undefined;
+  const mapError = (error: unknown) =>
+    chosen && toPlain ? toPlain(error, chosen.service, { model: chosen.model }) : error;
+  let failed = false; // an error part was shown: the rejected response repeats it
   try {
-    const openai = createOpenAI({ apiKey });
+    // byok/call carries the AI SDK drivers: loaded on the first turn, not at page load.
+    const { resolveModel, toModelCallError } = await import('@addaix/byok/call');
+    toPlain = toModelCallError;
+    await adoptLegacyKey();
+    const { languageModel, providerOptions, service, model } = await resolveModel(aiSettings());
+    chosen = { service, model: model.id };
     const { tools, realId } = buildTools();
     const result = streamText({
-      model: openai(MODEL),
+      model: languageModel,
+      providerOptions,
       system: SYSTEM_PROMPT,
       messages: conversation,
       tools,
-      maxSteps: MAX_STEPS,
+      stopWhen: stepCountIs(MAX_STEPS),
+      // the default logs the raw API error (its request and response) to the console
+      onError: () => {},
     });
 
     // The index of the assistant text item currently being streamed, or -1
@@ -229,28 +231,24 @@ export async function sendMessage(userText: string): Promise<void> {
         if (assistantIndex < 0) {
           assistantIndex = pushItem({ kind: 'assistant', text: '' });
         }
-        appendAssistantText(assistantIndex, part.textDelta);
+        appendAssistantText(assistantIndex, part.text);
       } else if (part.type === 'tool-call') {
         assistantIndex = -1;
         pushItem({
           kind: 'tool',
           callId: part.toolCallId,
           commandId: realId(part.toolName),
-          args: part.args,
+          args: part.input,
           status: 'running',
           summary: 'running…',
         });
       } else if (part.type === 'error') {
-        pushItem({ kind: 'error', text: errorMessage(part.error) });
-      } else if ((part.type as string) === 'tool-result') {
-        // `tool-result` parts are emitted at runtime, but collapse to `never`
-        // in `TextStreamPart` when `tools` is the open `Record<string, Tool>`
-        // type — so cast to the known runtime shape.
-        const resultPart = part as unknown as {
-          toolCallId: string;
-          result: unknown;
-        };
-        finishTool(resultPart.toolCallId, resultPart.result);
+        failed = true;
+        pushItem({ kind: 'error', text: errorMessage(mapError(part.error)) });
+      } else if (part.type === 'tool-error') {
+        finishTool(part.toolCallId, { ok: false, error: { message: errorMessage(part.error) } });
+      } else if (part.type === 'tool-result') {
+        finishTool(part.toolCallId, part.output);
       }
     }
 
@@ -258,7 +256,7 @@ export async function sendMessage(userText: string): Promise<void> {
     const response = await result.response;
     conversation.push(...response.messages);
   } catch (error) {
-    pushItem({ kind: 'error', text: errorMessage(error) });
+    if (!failed) pushItem({ kind: 'error', text: errorMessage(mapError(error)) });
   } finally {
     useAppStore.setState({ assistantStreaming: false });
   }

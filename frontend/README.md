@@ -63,8 +63,10 @@ keyboard shortcuts, and the Assistant's AI tool calls are all just *dispatch
 surfaces* over that one registry — no scattered `onClick` logic.
 
 The **Assistant** runs the LLM call **directly in the browser** (the Vercel AI
-SDK with an OpenAI key the user pastes into the UI and that is kept only in
-`localStorage`). `acture-ai-vercel`'s `toAITools` projects the registry as the
+SDK, with the service, model and key the user picks in the Assistant's AI
+settings: [`@addaix/byok`](https://www.npmjs.com/package/@addaix/byok), which
+keeps the key in this browser under the `app_ef` namespace; a key saved by an
+older app_ef is moved there once). `acture-ai-vercel`'s `toAITools` projects the registry as the
 model's tools; each tool call routes back through `registry.dispatch`.
 
 ## Testing
@@ -96,4 +98,4 @@ share a single copy of React and zod.
 
 ## Tech
 
-React 19 · Vite 6 · TypeScript · Tailwind CSS 3 · zustand 5 · Vercel AI SDK 4 · pnpm.
+React 19 · Vite 6 · TypeScript · Tailwind CSS 3 · zustand 5 · Vercel AI SDK 7 · @addaix/byok · pnpm.
