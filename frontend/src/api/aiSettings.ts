@@ -26,28 +26,39 @@ export function aiSettings(): ByokStore {
 
 let adopted: Promise<void> | undefined;
 
-/** Move the pre-byok OpenAI key into the store, once; a key already in the store wins. */
+/**
+ * Move the pre-byok OpenAI key into the store, once; a key already in the store wins.
+ * Never rejects: when the move fails (storage refusing writes), the old entry stays, the
+ * app goes on without it, and the next call tries again.
+ */
 export function adoptLegacyKey(): Promise<void> {
   adopted ??= (async () => {
     const legacy = localStorage.getItem(OPENAI_KEY_STORAGE);
     if (!legacy) return;
     const settings = aiSettings();
-    const adopted = await adoptKeys({
+    const moved = await adoptKeys({
       from: async (service) => (service === 'openai' ? legacy : undefined),
       into: settings,
       services: ['openai'],
     });
     // The old assistant only spoke to OpenAI: keep it so unless a choice was made since.
-    if (adopted.length && !(await settings.hasSavedChoice())) {
+    if (moved.length && !(await settings.hasSavedChoice())) {
       await settings.save({ 'text.service': 'openai' });
     }
-    localStorage.removeItem(OPENAI_KEY_STORAGE);
-  })();
+    // the old entry goes only once the store holds a key for OpenAI (adopted, or newer)
+    if (await settings.revealKey('openai')) localStorage.removeItem(OPENAI_KEY_STORAGE);
+  })().catch(() => {
+    adopted = undefined; // try again next time
+  });
   return adopted;
 }
 
 /** The person's OpenAI key, or undefined when none is set (the embedder needs OpenAI). */
 export async function openAIKey(): Promise<string | undefined> {
   await adoptLegacyKey();
-  return (await aiSettings().revealKey('openai')) || undefined;
+  try {
+    return (await aiSettings().revealKey('openai')) || undefined;
+  } catch {
+    return undefined; // storage unreadable: a corpus is still made, with the keyless embedder
+  }
 }

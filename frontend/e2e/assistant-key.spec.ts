@@ -44,5 +44,15 @@ test('a key from the pre-byok app is adopted, once, for OpenAI', async ({ page }
   expect(stored).toContain('app_ef');
   await page.getByRole('button', { name: 'AI settings' }).click();
   await expect(page.getByText('AI settings').first()).toBeVisible();
-  await expect(page.getByText(FAKE_KEY)).toHaveCount(0); // the panel never shows the key
+  // the panel never shows the key, as text or as a field's value
+  await expect(page.getByText(FAKE_KEY)).toHaveCount(0);
+  const values = await page.locator('input').evaluateAll((els) =>
+    els.map((el) => (el as HTMLInputElement).value),
+  );
+  expect(values).not.toContain(FAKE_KEY);
+  // once: after a reload nothing is adopted again and the chat still opens
+  await page.reload();
+  await openAssistant(page);
+  await expect(page.getByRole('button', { name: 'AI settings' })).toBeVisible();
+  expect(await page.evaluate((k) => localStorage.getItem(k), LEGACY_KEY)).toBeNull();
 });

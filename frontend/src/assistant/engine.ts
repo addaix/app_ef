@@ -62,12 +62,16 @@ error, explain it plainly and suggest a fix; do not retry blindly.
 
 // ── The key (browser-direct; byok keeps it in this browser) ─────────────────
 
-/** Whether the chosen service has a key, so a call can be made. */
+/** Whether the chosen service has a key, so a call can be made (false when storage fails). */
 export async function hasApiKey(): Promise<boolean> {
   await adoptLegacyKey();
-  const settings = aiSettings();
-  const values = await settings.values();
-  return Boolean(await settings.revealKey(values['text.service']));
+  try {
+    const settings = aiSettings();
+    const values = await settings.values();
+    return Boolean(await settings.revealKey(values['text.service']));
+  } catch {
+    return false;
+  }
 }
 
 // ── Conversation (the model's memory — not rendered) ─────────────────────────
@@ -168,9 +172,6 @@ function summarize(result: {
   return 'done';
 }
 
-/** Turns a model failure into byok's plain sentence, once the call is resolved. */
-let mapError: (error: unknown) => unknown = (error) => error;
-
 /** Extract a readable message from a `fullStream` error part. */
 function errorMessage(error: unknown): string {
   if (isModelCallError(error)) return error.message; // byok's sentence: never the key
@@ -199,10 +200,14 @@ export async function sendMessage(userText: string): Promise<void> {
 
   // Kept for mapping a failure to byok's plain sentence (never the key).
   let chosen: { service: ServiceInfo; model: string } | undefined;
+  let toPlain: ((error: unknown, service: ServiceInfo, o: { model: string }) => unknown) | undefined;
+  const mapError = (error: unknown) =>
+    chosen && toPlain ? toPlain(error, chosen.service, { model: chosen.model }) : error;
+  let failed = false; // an error part was shown: the rejected response repeats it
   try {
     // byok/call carries the AI SDK drivers: loaded on the first turn, not at page load.
     const { resolveModel, toModelCallError } = await import('@addaix/byok/call');
-    mapError = (error) => (chosen ? toModelCallError(error, chosen.service, { model: chosen.model }) : error);
+    toPlain = toModelCallError;
     await adoptLegacyKey();
     const { languageModel, providerOptions, service, model } = await resolveModel(aiSettings());
     chosen = { service, model: model.id };
@@ -214,6 +219,8 @@ export async function sendMessage(userText: string): Promise<void> {
       messages: conversation,
       tools,
       stopWhen: stepCountIs(MAX_STEPS),
+      // the default logs the raw API error (its request and response) to the console
+      onError: () => {},
     });
 
     // The index of the assistant text item currently being streamed, or -1
@@ -236,7 +243,10 @@ export async function sendMessage(userText: string): Promise<void> {
           summary: 'running…',
         });
       } else if (part.type === 'error') {
+        failed = true;
         pushItem({ kind: 'error', text: errorMessage(mapError(part.error)) });
+      } else if (part.type === 'tool-error') {
+        finishTool(part.toolCallId, { ok: false, error: { message: errorMessage(part.error) } });
       } else if (part.type === 'tool-result') {
         finishTool(part.toolCallId, part.output);
       }
@@ -246,7 +256,7 @@ export async function sendMessage(userText: string): Promise<void> {
     const response = await result.response;
     conversation.push(...response.messages);
   } catch (error) {
-    pushItem({ kind: 'error', text: errorMessage(mapError(error)) });
+    if (!failed) pushItem({ kind: 'error', text: errorMessage(mapError(error)) });
   } finally {
     useAppStore.setState({ assistantStreaming: false });
   }
