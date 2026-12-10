@@ -2,3 +2,5 @@
 # binary in a postinstall script, so it must be allowed or `vite` cannot run.
 allowBuilds:
   esbuild: true
+minimumReleaseAgeExclude:
+  - '@addaix/byok@0.3.0'

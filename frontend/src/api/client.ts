@@ -16,7 +16,8 @@ import type {
   SearchHit,
   Segment,
 } from './schema';
-import { OPENAI_KEY_HEADER, OPENAI_KEY_STORAGE } from './openaiKey';
+import { openAIKey } from './aiSettings';
+import { OPENAI_KEY_HEADER } from './openaiKey';
 
 /**
  * Base URL of the backend. In production tw_platform's deploy injects
@@ -31,8 +32,8 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000';
  * `openaiKey.ts`). The query endpoints reuse the corpus's bound embedder, so
  * they need no key.
  */
-function openAIKeyHeader(): Record<string, string> {
-  const key = localStorage.getItem(OPENAI_KEY_STORAGE);
+async function openAIKeyHeader(): Promise<Record<string, string>> {
+  const key = await openAIKey();
   return key ? { [OPENAI_KEY_HEADER]: key } : {};
 }
 
@@ -102,8 +103,8 @@ export const api = {
    * `X-OpenAI-Key` header when one is stored, so the backend can build an
    * OpenAI embedder for the corpus (bring-your-own-key).
    */
-  createCorpus: (body: CreateCorpusBody) =>
-    post<CorpusInfo>('/create_corpus', body, openAIKeyHeader()),
+  createCorpus: async (body: CreateCorpusBody) =>
+    post<CorpusInfo>('/create_corpus', body, await openAIKeyHeader()),
 
   /** List every registered corpus. */
   listCorpora: () => post<CorpusInfo[]>('/list_corpora', {}),

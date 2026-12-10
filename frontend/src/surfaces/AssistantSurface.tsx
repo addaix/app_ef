@@ -2,25 +2,21 @@
  * AssistantSurface — the AI assistant: a chat that operates app_ef.
  *
  * This is the AI tool-calling consumer surface. The transcript and streaming
- * flag come from the store; the LLM loop, tool projection and the browser-
- * direct OpenAI key all live in `@/assistant/engine`. The surface is pure
- * presentation over them.
+ * flag come from the store; the LLM loop and tool projection live in
+ * `@/assistant/engine`. The surface is pure presentation over them.
  *
- * Until the user provides an OpenAI key it shows the key form; the key is
- * kept only in this browser (see the engine) — hence the explicit warning.
+ * The service, model and key are `@addaix/byok`'s settings panel
+ * (`@/api/aiSettings`): shown until the chosen service has a key, and behind
+ * the "AI settings" button after that. byok says where the key is kept.
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import {
-  forgetApiKey,
-  hasApiKey,
-  newConversation,
-  saveApiKey,
-  sendMessage,
-} from '@/assistant/engine';
+import { ByokPanel } from '@addaix/byok/react';
+import { aiSettings } from '@/api/aiSettings';
+import { hasApiKey, newConversation, sendMessage } from '@/assistant/engine';
 import { allCommands } from '@/commands/registry';
 import { useAppStore, type TranscriptItem } from '@/state/store';
 import { Button } from '@/components/ui/button';
-import { Input, Label } from '@/components/ui/field';
+import { Input } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/spinner';
 import {
   Card,
@@ -43,34 +39,46 @@ const EXAMPLE_PROMPTS = [
 export function AssistantSurface() {
   const transcript = useAppStore((s) => s.assistantTranscript);
   const streaming = useAppStore((s) => s.assistantStreaming);
-  const [keyReady, setKeyReady] = useState(hasApiKey);
+  // undefined while byok is read; then whether the chosen service has a key
+  const [keyReady, setKeyReady] = useState<boolean | undefined>(undefined);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
-  if (!keyReady) {
-    return <KeyForm onSaved={() => setKeyReady(true)} />;
+  const recheck = () => hasApiKey().then(setKeyReady);
+  useEffect(() => {
+    void recheck();
+  }, []);
+
+  if (keyReady === undefined) return <Spinner />;
+  if (!keyReady || settingsOpen) {
+    return (
+      <AISettings
+        firstTime={!keyReady}
+        onDone={async () => {
+          const ready = await hasApiKey();
+          setKeyReady(ready);
+          if (ready) setSettingsOpen(false);
+        }}
+      />
+    );
   }
   return (
     <Chat
       transcript={transcript}
       streaming={streaming}
-      onForgetKey={() => {
-        forgetApiKey();
-        setKeyReady(false);
-      }}
+      onOpenSettings={() => setSettingsOpen(true)}
     />
   );
 }
 
-/** The OpenAI-key entry form, shown until a key is stored. */
-function KeyForm({ onSaved }: { onSaved: () => void }) {
-  const [value, setValue] = useState('');
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!value.trim()) return;
-    saveApiKey(value);
-    onSaved();
-  }
-
+/** byok's panel: which service and model, and the person's key for it. */
+function AISettings({
+  firstTime,
+  onDone,
+}: {
+  firstTime: boolean;
+  onDone: () => Promise<void>;
+}) {
+  const [missing, setMissing] = useState(false);
   return (
     <div className="space-y-4">
       <div>
@@ -82,33 +90,31 @@ function KeyForm({ onSaved }: { onSaved: () => void }) {
       </div>
       <Card>
         <CardHeader>
-          <CardTitle>Connect a model</CardTitle>
+          <CardTitle>{firstTime ? 'Connect a model' : 'AI settings'}</CardTitle>
           <CardDescription>
-            The assistant calls OpenAI <strong>directly from your browser</strong>.
-            Paste an API key — it is stored only in this browser&apos;s
-            <code className="mx-1 rounded bg-muted px-1">localStorage</code>
-            and is never sent to any app_ef server. Avoid this on a shared
-            machine.
+            The assistant calls the model <strong>directly from your browser</strong>{' '}
+            with your own key; no app_ef server ever sees it. Creating a corpus
+            with OpenAI embeddings sends your OpenAI key with that one request.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <form onSubmit={submit} className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="openai-key">OpenAI API key</Label>
-              <Input
-                id="openai-key"
-                type="password"
-                autoComplete="off"
-                placeholder="sk-…"
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                autoFocus
-              />
-            </div>
-            <Button type="submit" disabled={!value.trim()}>
-              Save key
+        <CardContent className="space-y-3">
+          <ByokPanel store={aiSettings()} />
+          <div className="flex items-center gap-3">
+            <Button
+              onClick={async () => {
+                setMissing(false);
+                await onDone();
+                setMissing(true); // still here: the chosen service has no key
+              }}
+            >
+              {firstTime ? 'Start chatting' : 'Done'}
             </Button>
-          </form>
+            {missing && (
+              <span className="text-sm text-muted-foreground" role="status">
+                Add a key for the chosen service first.
+              </span>
+            )}
+          </div>
         </CardContent>
       </Card>
     </div>
@@ -119,11 +125,11 @@ function KeyForm({ onSaved }: { onSaved: () => void }) {
 function Chat({
   transcript,
   streaming,
-  onForgetKey,
+  onOpenSettings,
 }: {
   transcript: TranscriptItem[];
   streaming: boolean;
-  onForgetKey: () => void;
+  onOpenSettings: () => void;
 }) {
   const [draft, setDraft] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
@@ -159,8 +165,8 @@ function Chat({
           >
             New chat
           </Button>
-          <Button variant="ghost" size="sm" onClick={onForgetKey}>
-            Forget key
+          <Button variant="ghost" size="sm" onClick={onOpenSettings}>
+            AI settings
           </Button>
         </div>
       </div>
