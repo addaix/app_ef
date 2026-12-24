@@ -1,6 +1,6 @@
 """Enlace entry point for app_ef — re-exports the backend ASGI app.
 
-The tw_platform / enlace stack discovers an app's backend by looking for an
+The enlace stack discovers an app's backend by looking for an
 entry-point module (``server.py`` / ``app.py`` / ``main.py``) at the **app
 root** that exposes an ASGI object named ``app``. It then mounts that app under
 ``/api/app_ef``.

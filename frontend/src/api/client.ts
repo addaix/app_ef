@@ -20,7 +20,7 @@ import { openAIKey } from './aiSettings';
 import { OPENAI_KEY_HEADER } from './openaiKey';
 
 /**
- * Base URL of the backend. In production tw_platform's deploy injects
+ * Base URL of the backend. On an enlace platform the build injects
  * `VITE_API_BASE` (the enlace mount, `/api/app_ef`); local dev defaults to the
  * dev backend. The endpoint paths below are appended to it.
  */

@@ -9,7 +9,7 @@ description = "Thin HTTP transport exposing ef.EfService over qh.mk_app() — th
 requires-python = ">=3.10"
 # In local dev `ef` and `qh` resolve to editable installs (the embeddings
 # package group, via the .pth manifest) that shadow these pins. The pins exist
-# so CI and the production server — which have no .pth manifest — install them
+# so CI and a platform's server — which have no .pth manifest — install them
 # from PyPI. `ef[openai]`: the backend is bring-your-own-key, so it
 # builds OpenAI embedders from a user-supplied key and needs the `openai` SDK
 # even though it holds no key of its own. `ef>=0.1.17` carries `create_corpus`'s
