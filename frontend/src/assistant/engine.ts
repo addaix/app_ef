@@ -19,11 +19,13 @@
  * zustand store (the same pattern as `commands/op.ts`'s `runOp`), so the
  * `AssistantSurface` component is pure presentation.
  */
+import { err, type Registry } from 'acture';
 import { stepCountIs, streamText } from 'ai';
 import type { ModelMessage, Tool } from 'ai';
 import { isModelCallError, type ServiceInfo } from '@addaix/byok';
-import { toAITools } from 'acture-ai-vercel';
-import { registry } from '@/commands/registry';
+import { toAITools, toToolNameMap } from 'acture-ai-vercel';
+import { withLiveContext } from '@/commands/liveContext';
+import { corpusSelected } from '@/commands/query';
 import {
   assistantContext,
   useAppStore,
@@ -90,35 +92,57 @@ export function newConversation(): void {
 // ── Tool projection ──────────────────────────────────────────────────────────
 
 /**
- * Project the registry to Vercel AI SDK tools, with OpenAI-safe names.
+ * The registry, for a model that may ask for several calls at once: they run one after
+ * another, in the order asked, so "create a corpus, search it" means the same in one step
+ * as in two. A query without a corpus is refused in words the model can act on.
+ */
+function oneAtATime(live: Registry): Registry {
+  let last: Promise<unknown> = Promise.resolve();
+  const dispatch: Registry['dispatch'] = async (...call) => {
+    const before = last;
+    let done = () => {};
+    last = new Promise<void>((resolve) => (done = resolve));
+    await before;
+    try {
+      const queried = live.get(call[0])?.when === corpusSelected;
+      if (queried && !corpusSelected(assistantContext())) {
+        return err('no_corpus', 'No corpus is selected: select or create one first.');
+      }
+      return await live.dispatch(...call);
+    } finally {
+      done();
+    }
+  };
+  return { ...live, dispatch };
+}
+
+/**
+ * Project the registry to Vercel AI SDK tools, and map each tool's name back
+ * to its command id for display (`toAITools` writes `app.search.run` as
+ * `app_search_run`, because OpenAI and Anthropic refuse a `.` in a name).
  *
- * `toAITools` keys each tool by the raw command id (`app.search.run`), but
- * OpenAI and Anthropic both reject `.` in a function name
- * (`^[a-zA-Z0-9_-]+$`). We swap `.`→`_` for the wire name and keep a map
- * back to the real id for display; each tool's `execute` already closes over
- * the real id, so dispatch is unaffected. `excludeFunctionWhen: false` keeps
- * the search/explore/retrieve commands (their `when` is a function) — the
- * model needs them, and their handlers self-guard the no-corpus case via
- * errors-as-data.
+ * `excludeFunctionWhen: false` keeps the search/explore/retrieve commands
+ * (their `when` is a function): the model needs them, and a call without a
+ * corpus comes back as an error it can read.
+ *
+ * The context goes in through the registry, not through `toAITools`' own
+ * `context` option: with that one the projection also drops every command
+ * whose `when` is false *now*, and the tools are fixed for the whole turn, so
+ * a corpus created or selected in one step could not be searched in the next.
+ * `assistantContext` marks the dispatch `origin: 'assistant'`, so a command's
+ * `navTo` does not flip `activeSurface` away from the chat.
  */
 function buildTools(): {
   tools: Record<string, Tool>;
   realId: (wireName: string) => string;
 } {
-  const raw = toAITools(registry, {
-    excludeFunctionWhen: false,
-    // `assistantContext` marks the dispatch `origin: 'assistant'`, so a
-    // command's `navTo` does not flip `activeSurface` away from the chat.
-    context: assistantContext(),
-  });
-  const tools: Record<string, Tool> = {};
-  const idByWireName = new Map<string, string>();
-  for (const [id, def] of Object.entries(raw)) {
-    const wireName = id.replace(/[^a-zA-Z0-9_-]/g, '_');
-    tools[wireName] = def;
-    idByWireName.set(wireName, id);
-  }
-  return { tools, realId: (name) => idByWireName.get(name) ?? name };
+  const live = oneAtATime(withLiveContext(assistantContext));
+  const options = { excludeFunctionWhen: false };
+  const ids = toToolNameMap(live, options);
+  return {
+    tools: toAITools(live, options),
+    realId: (name) => ids[name] ?? name,
+  };
 }
 
 // ── Transcript mutation (streams into the store) ─────────────────────────────

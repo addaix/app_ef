@@ -24,8 +24,8 @@
  * always fail their `when` clause and the bridge could not drive the real
  * app at all. An explicitly-passed context still wins.
  */
-import type { Context, DispatchOptions, Registry, Result } from 'acture';
-import { registry } from '@/commands/registry';
+import type { Registry } from 'acture';
+import { withLiveContext } from '@/commands/liveContext';
 import { appContext } from '@/state/store';
 
 /** The `window` key the bridge installs on. Mirrors the default
@@ -46,17 +46,5 @@ declare global {
  * Call only from a DEV build.
  */
 export function installE2EBridge(): void {
-  /** `registry.dispatch`, but defaulting `ctx` to the live `appContext()`. */
-  const dispatchWithContext = (
-    id: string,
-    params?: unknown,
-    ctx?: Context,
-    options?: DispatchOptions,
-  ): Promise<Result<unknown>> =>
-    registry.dispatch(id, params, ctx ?? appContext(), options);
-
-  window.__actureRegistry = {
-    ...registry,
-    dispatch: dispatchWithContext as Registry['dispatch'],
-  };
+  window.__actureRegistry = withLiveContext(appContext);
 }

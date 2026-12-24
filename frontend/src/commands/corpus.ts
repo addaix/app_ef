@@ -9,7 +9,7 @@
 import { z } from 'zod';
 import { defineCommand, ok } from 'acture';
 import { api } from '@/api/client';
-import { navTo, useAppStore } from '@/state/store';
+import { navTo, selecting, useAppStore } from '@/state/store';
 import { runOp } from './op';
 
 /** Index a set of documents into a new corpus. */
@@ -49,7 +49,7 @@ export const createCorpusCommand = defineCommand({
       },
       ({ created, corpora }) => ({
         corpora,
-        selectedCorpusId: created.corpus_id,
+        ...selecting(created.corpus_id),
         ...navTo('corpora', ctx),
         notice: {
           kind: 'success',
@@ -70,7 +70,10 @@ export const selectCorpusCommand = defineCommand({
     corpusId: z.string().describe('The corpus to select.'),
   }),
   execute: (params) => {
-    useAppStore.setState({ selectedCorpusId: params.corpusId });
+    // Selecting the selected corpus again keeps what is on screen.
+    if (useAppStore.getState().selectedCorpusId !== params.corpusId) {
+      useAppStore.setState(selecting(params.corpusId));
+    }
     return ok(params.corpusId);
   },
 });
