@@ -81,8 +81,7 @@ caller's own OpenAI key via the `X-OpenAI-Key` request header (sent by the
 frontend from the OpenAI key the user keeps in the Assistant's AI settings). With no
 header and no server-side `OPENAI_API_KEY`, new corpora fall back to the
 keyless `hashing` embedder — so the backend runs with zero secrets and
-degrades to lexical search rather than failing. This is how the deployed
-instance runs: no server key, every caller brings their own.
+degrades to lexical search rather than failing.
 
 ## API contract
 
@@ -105,13 +104,14 @@ cd backend && PYTHONPATH=. pytest          # offline — tests pin the hashing e
 ## CI & deployment
 
 `.github/workflows/ci.yml` validates every change — a frontend job (typecheck,
-Playwright e2e, production build) and a backend job (pytest). On a push to
-`main` it also triggers a production deploy: app_ef is a registered
-[tw_platform](https://github.com/thorwhalen/tw_platform) / enlace app, served
-behind auth at `apps.thorwhalen.com/app_ef/` (API at `/api/app_ef/`). The
-entry point is the root `server.py`; `app.toml` declares the build and the
-server's Python packages. `deploy.py` in tw_platform is the single source of
-deploy truth — app_ef's CI only triggers it.
+Playwright e2e, production build) and a backend job (pytest). It deploys
+nothing.
+
+`app_ef` is not served anywhere: run it locally, as above. It is laid out so
+that an [enlace](https://github.com/i2mint/enlace) platform can mount it: the
+entry point is the root `server.py`, and `app.toml` declares the build, the
+access rule and the server's Python packages. Mounted that way, the page is at
+`/app_ef/` and the API at `/api/app_ef/`.
 
 ## Status
 

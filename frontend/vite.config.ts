@@ -6,7 +6,7 @@ import path from 'node:path';
 // app and the zodal packages share one instance — without it a transitively
 // resolved second `react` breaks hooks.
 //
-// `base` defaults to `/` for local dev; tw_platform's deploy injects
+// `base` defaults to `/` for local dev; an enlace platform injects
 // `VITE_PUBLIC_BASE=/app_ef/` at build time so the built asset URLs resolve
 // under the mounted route. The build always targets `dist/` — app.toml's
 // `frontend_dir = "frontend/dist"` is what enlace serves.

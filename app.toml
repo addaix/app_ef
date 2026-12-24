@@ -1,6 +1,5 @@
-# app_ef — enlace app config for apps.thorwhalen.com.
-# Registered via app_dirs in tw_platform/platform.toml; deployed by
-# tw_platform's deploy.py. Frontend → /app_ef/ , backend → /api/app_ef.
+# app_ef — enlace app config: how a platform would build and mount it. It is not
+# served at present. Frontend → /app_ef/ , backend → /api/app_ef.
 
 display_name = "app_ef"
 description = "Semantic-search corpus UI over ef.EfService."
@@ -10,8 +9,8 @@ description = "Semantic-search corpus UI over ef.EfService."
 # email allow-lists here. Instead a single shared password protects the
 # app — the argon2id HASH of that password is read from the server env
 # var named below; the plaintext is shared out-of-band with allowed users.
-# Set the hash on the deploy server BEFORE the first real deploy (e.g. in
-# the systemd unit's Environment= or wherever tw_platform sources app
+# Set the hash on the server BEFORE a first deploy (e.g. in
+# the systemd unit's Environment= or wherever the platform sources app
 # secrets), or the login form will fail closed.
 access = "protected:shared"
 shared_password_env = "APP_EF_SHARED_PASSWORD"
@@ -20,7 +19,7 @@ shared_password_env = "APP_EF_SHARED_PASSWORD"
 # frontend/dist, which enlace serves at /app_ef/.
 frontend_dir = "frontend/dist"
 
-# tw_platform's deploy.py runs this build on the deploy runner, injecting
+# The platform's deploy runs this build, injecting
 # VITE_PUBLIC_BASE=/app_ef/ and VITE_API_BASE=/api/app_ef. `cwd` points the
 # build at the Vite project (frontend/), not the repo root.
 [build]

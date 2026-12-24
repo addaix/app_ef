@@ -42,7 +42,7 @@ It talks to the `app_ef` backend (`qh` over `ef.service.EfService`) — see
 3. Open <http://localhost:5173>.
 
 If the backend runs on a non-default port, copy `.env.example` to
-`.env.local` and set `VITE_API_BASE`. (In production tw_platform's deploy
+`.env.local` and set `VITE_API_BASE`. (On an enlace platform the build
 injects `VITE_API_BASE=/api/app_ef` — the enlace mount — automatically.)
 
 ## Architecture
@@ -88,8 +88,8 @@ pnpm typecheck:e2e                      # type-check the e2e sources
 
 Both `acture` and `zodal` (`@zodal/core`, `@zodal/store`, `@zodal/ui`,
 `@zodal/ui-shadcn`) are installed from npm as version-pinned dependencies, so
-`pnpm install` is all the build needs — no sibling checkouts, and CI / the
-deploy runner build the frontend without the ecosystem's local layout. A
+`pnpm install` is all the build needs — no sibling checkouts, and CI and
+deploys build the frontend without the ecosystem's local layout. A
 developer actively editing zodal in place can `pnpm link` it locally without
 committing that.
 

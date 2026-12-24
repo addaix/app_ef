@@ -1,7 +1,6 @@
 name: CI
 
-# Validates every change, and — on a push to main — triggers a production
-# deploy of app_ef to apps.thorwhalen.com via tw_platform's deploy workflow.
+# Validates every change: typecheck, e2e, production build, pytest. It deploys nothing.
 
 on:
   push:
@@ -54,8 +53,8 @@ jobs:
       - name: End-to-end tests
         run: pnpm test:e2e
 
-      # Build with the same env vars tw_platform injects at deploy time, so a
-      # green CI build is a faithful preview of the production build.
+      # Build with the base paths an enlace platform would inject, so a green
+      # CI build is a faithful preview of a mounted one.
       - name: Production build
         env:
           VITE_API_BASE: /api/app_ef
@@ -92,24 +91,3 @@ jobs:
 
       - name: Tests
         run: pytest
-
-  deploy:
-    name: Trigger tw_platform deploy
-    needs: [frontend, backend]
-    # Only a real push to main deploys — never a pull request.
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      # deploy.py (in tw_platform) is the single source of deploy truth. This
-      # job only triggers it; the deploy itself runs in tw_platform's Actions.
-      # TW_PLATFORM_DEPLOY_TOKEN must grant Actions: write on tw_platform.
-      - name: Trigger tw_platform deploy workflow
-        env:
-          GH_TOKEN: ${{ secrets.TW_PLATFORM_DEPLOY_TOKEN }}
-        run: |
-          gh workflow run deploy.yml \
-            --repo thorwhalen/tw_platform \
-            --ref main \
-            -f platform=thorwhalen \
-            -f app=app_ef
