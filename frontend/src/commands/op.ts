@@ -20,14 +20,39 @@ export function requests(): () => () => boolean {
   };
 }
 
-const beginOp = requests();
-const beginList = requests();
+/** The operations under way, oldest first. */
+const running: { label: string }[] = [];
+const showBusy = () =>
+  useAppStore.setState({ busy: running.at(-1)?.label ?? null });
 
-/** Read the corpora again, unless a later reading was begun meanwhile. Throws what the reading throws. */
+/** Show `label` as under way, until the function it gives is called: `busy` is null only when nothing runs any more. */
+export function startBusy(label: string): () => void {
+  const op = { label };
+  running.push(op);
+  showBusy();
+  return () => {
+    running.splice(running.indexOf(op), 1);
+    showBusy();
+  };
+}
+
+const beginList = requests();
+let listedOnce = false;
+
+/**
+ * Read the corpora again. A reading that a later one overtook changes nothing,
+ * nor does its failure matter; the latest one throws what the reading throws.
+ */
 export async function refreshCorpora(): Promise<void> {
   const isLatest = beginList();
-  const corpora = await api.listCorpora();
-  if (isLatest()) useAppStore.setState(listing(corpora));
+  try {
+    const corpora = await api.listCorpora();
+    if (!isLatest()) return;
+    useAppStore.setState(listing(corpora, { isFirst: !listedOnce }));
+    listedOnce = true;
+  } catch (e) {
+    if (isLatest()) throw e;
+  }
 }
 
 /**
@@ -44,13 +69,12 @@ export async function runOp<R>(
   onSuccess: (result: R) => Partial<AppState>,
   isWanted: () => boolean = () => true,
 ): Promise<Result<R>> {
-  const isLatest = beginOp();
-  const finish = (patch: Partial<AppState>) =>
-    useAppStore.setState({
-      ...(isLatest() ? { busy: null } : {}),
-      ...(isWanted() ? patch : {}),
-    });
-  useAppStore.setState({ busy: busyLabel, notice: null });
+  const endBusy = startBusy(busyLabel);
+  const finish = (patch: Partial<AppState>) => {
+    if (isWanted()) useAppStore.setState(patch);
+    endBusy();
+  };
+  useAppStore.setState({ notice: null });
   try {
     const result = await operation();
     finish(onSuccess(result));

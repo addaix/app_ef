@@ -152,16 +152,17 @@ export function selecting(corpusId: string | null): Partial<AppState> {
   return { selectedCorpusId: corpusId, ...NO_RESULTS };
 }
 
-/** The patch for a new list of the corpora: the selected corpus, when it was listed and is no longer, is not selected any more. */
-export function listing(corpora: CorpusInfo[]) {
-  return (s: AppState): Partial<AppState> => {
-    const listed = (list: CorpusInfo[]) =>
-      list.some((c) => c.corpus_id === s.selectedCorpusId);
-    return {
-      corpora,
-      ...(listed(s.corpora) && !listed(corpora) ? selecting(null) : {}),
-    };
-  };
+/**
+ * The patch for a new list of the corpora: a selected corpus that is not in it is
+ * not selected any more. Not so for the first list, which may come after a selection.
+ */
+export function listing(corpora: CorpusInfo[], { isFirst = false } = {}) {
+  return ({ selectedCorpusId }: AppState): Partial<AppState> => ({
+    corpora,
+    ...(!isFirst && selectedCorpusId && !corpora.some((c) => c.corpus_id === selectedCorpusId)
+      ? selecting(null)
+      : {}),
+  });
 }
 
 /**

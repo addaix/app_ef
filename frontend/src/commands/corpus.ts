@@ -9,8 +9,15 @@
 import { z } from 'zod';
 import { defineCommand, ok } from 'acture';
 import { api } from '@/api/client';
+import type { CorpusInfo } from '@/api/schema';
 import { navTo, selecting, useAppStore } from '@/state/store';
 import { refreshCorpora, runOp } from './op';
+
+/** `corpora` with `created` in it: a list read meanwhile for something else may not have it yet. */
+const withCorpus = (corpora: CorpusInfo[], created: CorpusInfo) =>
+  corpora.some((c) => c.corpus_id === created.corpus_id)
+    ? corpora
+    : [...corpora, created];
 
 /** Index a set of documents into a new corpus. */
 export const createCorpusCommand = defineCommand({
@@ -48,6 +55,7 @@ export const createCorpusCommand = defineCommand({
         return created;
       },
       (created) => ({
+        corpora: withCorpus(useAppStore.getState().corpora, created),
         ...selecting(created.corpus_id),
         ...navTo('corpora', ctx),
         notice: {

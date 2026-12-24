@@ -207,3 +207,90 @@ for (const [surface, endpoint, command] of [
     await expect(page.getByText('the index is away')).toBeVisible();
   });
 }
+
+/** Delete a corpus with its row's own button, which works while something else is under way. */
+const deleteRow = async (page: Page, id: string) => {
+  const row = page.getByRole('row').filter({ has: page.getByLabel(`Select ${id}`, { exact: true }) });
+  await row.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete 1 corpus' }).click();
+};
+
+/** Hold every answer of an endpoint until it is released, in the order they were asked. */
+const holdAll = async (page: Page, endpoint: string) => {
+  const held: ((how?: 'fail') => void)[] = [];
+  await page.route(endpoint, async (route) => {
+    const how = await new Promise<'fail' | undefined>((resolve) => held.push(resolve));
+    return how === 'fail' ? route.fulfill({ status: 503, json: { detail: 'down' } }) : route.fallback();
+  });
+  return { held, asked: (n: number) => expect.poll(() => held.length).toBe(n) };
+};
+
+test('Explore: of two maps asked for, only the later one is kept', async ({ page, commands }) => {
+  await mockBackend(page, BACKEND);
+  await page.goto('/');
+  await commands.dispatch('app.corpus.select', { corpusId: 'a' });
+  const { held, asked } = await holdAll(page, '**/explore_corpus');
+  const first = commands.dispatch('app.corpus.explore', {});
+  await asked(1);
+  const second = commands.dispatch('app.corpus.explore', {});
+  await asked(2);
+  held[1]!();
+  expect((await second).ok).toBe(true);
+  held[0]!('fail');
+  expect((await first).ok).toBe(false);
+  await show(page, 'Explore');
+  await expect(page.locator('svg circle').first()).toBeVisible();
+  await expect(page.getByText('down')).toHaveCount(0);
+});
+
+test('the app says it is busy until the last thing under way has ended, a delete too', async ({ page, commands }) => {
+  await mockBackend(page, BACKEND);
+  await page.goto('/');
+  await commands.dispatch('app.corpus.select', { corpusId: 'a' });
+  const searches = await holdAll(page, '**/search');
+  const deletes = await holdAll(page, '**/delete_corpus');
+  const says = (label: string) => page.getByText(label, { exact: true });
+
+  for (const [id, last] of [['b', 'delete'], ['c', 'search']] as const) {
+    if (id === 'c') await commands.dispatch('app.corpus.create', { sources: ['one'] }); // selected now
+    const n = searches.held.length;
+    const search = commands.dispatch('app.search.run', { query: 'x' });
+    await searches.asked(n + 1);
+    await show(page, 'Corpora');
+    await deleteRow(page, id);
+    await deletes.asked(n + 1);
+    await expect(says('Deleting…')).toBeVisible();
+    if (last === 'delete') {
+      searches.held[n]!();
+      await search;
+      await expect(says('Deleting…')).toBeVisible();
+      deletes.held[n]!();
+    } else {
+      deletes.held[n]!();
+      await expect(says('Searching…')).toBeVisible();
+      searches.held[n]!();
+      await search;
+    }
+    await expect(says('Deleting…')).toHaveCount(0);
+    await expect(says('Searching…')).toHaveCount(0);
+  }
+});
+
+test('a new corpus is listed and selected though its reading of the list is overtaken', async ({ page, commands }) => {
+  await mockBackend(page, BACKEND);
+  await page.goto('/');
+  await show(page, 'Corpora');
+  await expect(page.getByLabel('Select b', { exact: true })).toBeVisible();
+  const { held, asked } = await holdAll(page, '**/list_corpora');
+  const created = commands.dispatch('app.corpus.create', { sources: ['one'] });
+  await asked(1);
+  await deleteRow(page, 'b');
+  await asked(2);
+  held[1]!('fail'); // the delete's
+  await expect(page.getByText(/could not be refreshed/)).toBeVisible();
+  held[0]!('fail'); // the new corpus's own, overtaken: its failure does not matter
+  expect((await created).ok).toBe(true);
+  await expect(page.getByLabel('Select c', { exact: true })).toBeVisible();
+  await expect(page.locator('header').getByText('c', { exact: true })).toBeVisible();
+});
+
