@@ -88,8 +88,8 @@ pnpm typecheck:e2e                      # type-check the e2e sources
 
 Both `acture` and `zodal` (`@zodal/core`, `@zodal/store`, `@zodal/ui`,
 `@zodal/ui-shadcn`) are installed from npm as version-pinned dependencies, so
-`pnpm install` is all the build needs — no sibling checkouts, and CI / the
-a deploy build the frontend without the ecosystem's local layout. A
+`pnpm install` is all the build needs — no sibling checkouts, and CI and
+deploys build the frontend without the ecosystem's local layout. A
 developer actively editing zodal in place can `pnpm link` it locally without
 committing that.
 
