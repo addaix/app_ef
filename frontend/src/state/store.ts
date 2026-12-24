@@ -152,9 +152,16 @@ export function selecting(corpusId: string | null): Partial<AppState> {
   return { selectedCorpusId: corpusId, ...NO_RESULTS };
 }
 
-/** `patch`, the results of a query on `corpusId`: nothing when another corpus was selected meanwhile. */
-export function resultsOf(corpusId: string, patch: Partial<AppState>): Partial<AppState> {
-  return useAppStore.getState().selectedCorpusId === corpusId ? patch : {};
+/** The patch for a new list of the corpora: the selected corpus, when it was listed and is no longer, is not selected any more. */
+export function listing(corpora: CorpusInfo[]) {
+  return (s: AppState): Partial<AppState> => {
+    const listed = (list: CorpusInfo[]) =>
+      list.some((c) => c.corpus_id === s.selectedCorpusId);
+    return {
+      corpora,
+      ...(listed(s.corpora) && !listed(corpora) ? selecting(null) : {}),
+    };
+  };
 }
 
 /**

@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { defineCommand, ok } from 'acture';
 import { api } from '@/api/client';
 import { navTo, selecting, useAppStore } from '@/state/store';
-import { runOp } from './op';
+import { refreshCorpora, runOp } from './op';
 
 /** Index a set of documents into a new corpus. */
 export const createCorpusCommand = defineCommand({
@@ -44,11 +44,10 @@ export const createCorpusCommand = defineCommand({
           corpus_id: params.corpusId,
           embedder: params.embedder,
         });
-        const corpora = await api.listCorpora();
-        return { created, corpora };
+        await refreshCorpora();
+        return created;
       },
-      ({ created, corpora }) => ({
-        corpora,
+      (created) => ({
         ...selecting(created.corpus_id),
         ...navTo('corpora', ctx),
         notice: {

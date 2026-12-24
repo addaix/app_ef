@@ -4,7 +4,7 @@
  */
 import { useEffect } from 'react';
 import { bindHotkeys } from 'acture-hotkeys';
-import { api } from '@/api/client';
+import { refreshCorpora } from '@/commands/op';
 import { registry } from '@/commands/registry';
 import { appContext, useAppStore, type Surface } from '@/state/store';
 import { CorporaSurface } from '@/surfaces/CorporaSurface';
@@ -57,9 +57,7 @@ export default function App() {
 
   // Initial corpora load.
   useEffect(() => {
-    api
-      .listCorpora()
-      .then((corpora) => useAppStore.setState({ corpora }))
+    refreshCorpora()
       .catch((e: unknown) =>
         useAppStore.setState({
           notice: {

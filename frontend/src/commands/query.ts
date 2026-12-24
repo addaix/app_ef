@@ -8,12 +8,26 @@
 import { z } from 'zod';
 import { defineCommand, err } from 'acture';
 import { api } from '@/api/client';
-import { navTo, resultsOf, useAppStore } from '@/state/store';
-import { runOp } from './op';
+import { navTo, useAppStore } from '@/state/store';
+import { requests, runOp } from './op';
 
 /** True when a corpus is selected — the availability gate for query commands. */
 export const corpusSelected = (ctx: Record<string, unknown>): boolean =>
   Boolean(ctx.corpusId);
+
+/**
+ * Whether an answer is still wanted when it comes back: its corpus is the
+ * selected one, and nothing newer was asked of the same command.
+ */
+function asking(begin: () => () => boolean, corpusId: string): () => boolean {
+  const isLatest = begin();
+  return () =>
+    isLatest() && useAppStore.getState().selectedCorpusId === corpusId;
+}
+
+const beginSearch = requests();
+const beginExplore = requests();
+const beginRetrieve = requests();
 
 /** Run a semantic search against the selected corpus. */
 export const searchCommand = defineCommand({
@@ -45,12 +59,12 @@ export const searchCommand = defineCommand({
           query: params.query,
           limit: params.limit,
         }),
-      (searchResults) =>
-        resultsOf(corpusId, {
-          searchResults,
-          lastQuery: params.query,
-          ...navTo('search', ctx),
-        }),
+      (searchResults) => ({
+        searchResults,
+        lastQuery: params.query,
+        ...navTo('search', ctx),
+      }),
+      asking(beginSearch, corpusId),
     );
   },
 });
@@ -76,8 +90,8 @@ export const exploreCommand = defineCommand({
     return runOp(
       'Building corpus map…',
       () => api.exploreCorpus({ corpus_id: corpusId, dims: 2, n_clusters: nClusters }),
-      (exploreResult) =>
-        resultsOf(corpusId, { exploreResult, ...navTo('explore', ctx) }),
+      (exploreResult) => ({ exploreResult, ...navTo('explore', ctx) }),
+      asking(beginExplore, corpusId),
     );
   },
 });
@@ -113,12 +127,12 @@ export const retrieveCommand = defineCommand({
           query: params.query,
           limit: params.limit,
         }),
-      (retrieveResults) =>
-        resultsOf(corpusId, {
-          retrieveResults,
-          lastQuery: params.query,
-          ...navTo('rag', ctx),
-        }),
+      (retrieveResults) => ({
+        retrieveResults,
+        lastQuery: params.query,
+        ...navTo('rag', ctx),
+      }),
+      asking(beginRetrieve, corpusId),
     );
   },
 });

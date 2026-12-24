@@ -1,7 +1,8 @@
 /**
  * What Search, Explore and RAG show belongs to the selected corpus: it goes
  * when another corpus is selected, made, or when this one is deleted, and an
- * answer that comes back too late for its corpus is not shown.
+ * answer that comes back too late (for its corpus, or after a newer question) is
+ * not shown, nor is a failure.
  */
 import { test, expect } from 'acture-e2e-playwright/fixture';
 import type { Page } from '@playwright/test';
@@ -113,5 +114,96 @@ for (const [surface, endpoint, command, params, empty] of [
     answer();
     expect((await late).ok).toBe(true);
     await isEmpty();
+  });
+}
+
+test('a corpus deleted elsewhere is not selected any more once the list is read again', async ({ page, commands }) => {
+  const backend = await mockBackend(page, { ...BACKEND, corpora: [corpus('a'), corpus('b'), corpus('d')] });
+  await page.goto('/');
+  await commands.dispatch('app.corpus.select', { corpusId: 'a' });
+  await commands.dispatch('app.search.run', { query: 'x' });
+  await expect(found(page)).toBeVisible();
+  const removed = (id: string) =>
+    page.evaluate(async (corpus_id) => {
+      await fetch('/delete_corpus', { method: 'POST', body: JSON.stringify({ corpus_id }) });
+    }, id);
+  const deleteHere = async (id: string) => {
+    await page.getByLabel(`Select ${id}`, { exact: true }).click();
+    await page.getByRole('button', { name: 'Delete 1 corpus' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete 1 corpus' }).click();
+    await expect(page.getByLabel(`Select ${id}`, { exact: true })).toHaveCount(0);
+  };
+
+  // Still there when the list is read again: it stays selected, with its results.
+  await show(page, 'Corpora');
+  await deleteHere('d');
+  await show(page, 'Search');
+  await expect(found(page)).toBeVisible();
+
+  await removed('a');
+  expect(backend.corpora.map((c) => c.corpus_id)).toEqual(['b']);
+  await show(page, 'Corpora');
+  await deleteHere('b');
+  await expect(page.locator('nav').getByRole('button', { name: 'Search' })).toBeDisabled();
+});
+
+for (const [surface, endpoint, command] of [
+  ['Search', '**/search', 'app.search.run'],
+  ['RAG', '**/retrieve', 'app.rag.retrieve'],
+] as const) {
+  test(`${surface}: of two questions, only the answer to the later one is kept`, async ({ page, commands }) => {
+    await mockBackend(page, BACKEND);
+    await page.goto('/');
+    await commands.dispatch('app.corpus.select', { corpusId: 'a' });
+    const release: Record<string, () => void> = {};
+    await page.route(endpoint, async (route) => {
+      const { query } = route.request().postDataJSON() as { query: string };
+      await new Promise<void>((resolve) => (release[query] = resolve));
+      const segment = { id: query, text: `an answer to ${query}` };
+      if (query === 'broken') return route.fulfill({ status: 503, json: { detail: 'down' } });
+      return route.fulfill({ json: surface === 'Search' ? [{ segment, score: 1, source_id: null }] : [segment] });
+    });
+    const ask = async (query: string) => {
+      const answer = commands.dispatch(command, { query });
+      await expect.poll(() => query in release).toBe(true);
+      return { answer };
+    };
+
+    const first = await ask('first');
+    const broken = await ask('broken');
+    const second = await ask('second');
+    release.second!();
+    expect((await second.answer).ok).toBe(true);
+    release.first!();
+    release.broken!();
+    expect((await first.answer).ok).toBe(true); // whoever asked still gets it
+    expect((await broken.answer).ok).toBe(false);
+    await expect(page.getByText('an answer to second')).toBeVisible();
+    await expect(page.getByText('an answer to first')).toHaveCount(0);
+    await expect(page.getByText('down')).toHaveCount(0);
+  });
+
+  test(`${surface}: a failure for another corpus is not shown, one for this corpus is`, async ({ page, commands }) => {
+    await mockBackend(page, BACKEND);
+    await page.goto('/');
+    await commands.dispatch('app.corpus.select', { corpusId: 'a' });
+    let fail = () => {};
+    const held = new Promise<void>((resolve) => (fail = resolve));
+    await page.route(endpoint, async (route) => {
+      await held;
+      await route.fulfill({ status: 503, json: { detail: 'the index is away' } });
+    });
+    const asked = page.waitForRequest(endpoint);
+    const late = commands.dispatch(command, { query: 'x' });
+    await asked;
+    await commands.dispatch('app.corpus.select', { corpusId: 'b' });
+    fail();
+    expect((await late).ok).toBe(false);
+    await show(page, surface);
+    await expect(page.getByRole('button', { name: surface === 'Search' ? 'Search' : 'Retrieve', exact: true }).last()).toBeVisible();
+    await expect(page.getByText('the index is away')).toHaveCount(0);
+
+    expect((await commands.dispatch(command, { query: 'x' })).ok).toBe(false);
+    await expect(page.getByText('the index is away')).toBeVisible();
   });
 }
