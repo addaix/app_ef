@@ -1,6 +1,5 @@
-# app_ef — enlace app config for apps.thorwhalen.com.
-# Registered via app_dirs in tw_platform/platform.toml; deployed by
-# tw_platform's deploy.py. Frontend → /app_ef/ , backend → /api/app_ef.
+# app_ef — enlace app config: how a platform would build and mount it. It is not
+# served at present. Frontend → /app_ef/ , backend → /api/app_ef.
 
 display_name = "app_ef"
 description = "Semantic-search corpus UI over ef.EfService."

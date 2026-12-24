@@ -1,7 +1,7 @@
 /**
  * The user's OpenAI API key — shared storage location and request header.
  *
- * app_ef is **bring-your-own-key**: the deployed backend holds no OpenAI key.
+ * app_ef is **bring-your-own-key**: the backend needs no OpenAI key of its own.
  * The user pastes their own key into the assistant's AI settings; byok keeps it
  * in this browser (`aiSettings.ts`). The assistant may use it for the chat model,
  * and the API client sends it — opt-in, as the `X-OpenAI-Key` request header on

@@ -26,8 +26,7 @@ key builds that corpus's embedder and is never stored; being header-mapped it
 stays out of the JSON body *and* the OpenAPI schema. With no header and no
 server-side ``OPENAI_API_KEY``, new corpora fall back to the ``hashing``
 embedder — the service runs keyless and degrades to lexical search rather than
-failing. This is how ``app_ef`` is deployed: no server key, every caller brings
-their own.
+failing.
 
 Run it::
 
