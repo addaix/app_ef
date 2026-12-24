@@ -31,7 +31,8 @@ export function startBusy(label: string): () => void {
   running.push(op);
   showBusy();
   return () => {
-    running.splice(running.indexOf(op), 1);
+    const at = running.indexOf(op);
+    if (at >= 0) running.splice(at, 1);
     showBusy();
   };
 }
