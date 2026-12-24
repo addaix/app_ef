@@ -139,6 +139,24 @@ export function selectedCorpus(state: AppState): CorpusInfo | undefined {
   return state.corpora.find((c) => c.corpus_id === state.selectedCorpusId);
 }
 
+/** What the query surfaces show is about one corpus: it goes when the corpus does. */
+const NO_RESULTS = {
+  searchResults: null,
+  retrieveResults: null,
+  exploreResult: null,
+  lastQuery: '',
+} satisfies Partial<AppState>;
+
+/** The patch that makes `corpusId` the selected corpus (`null`: none), without the results of another. */
+export function selecting(corpusId: string | null): Partial<AppState> {
+  return { selectedCorpusId: corpusId, ...NO_RESULTS };
+}
+
+/** `patch`, the results of a query on `corpusId`: nothing when another corpus was selected meanwhile. */
+export function resultsOf(corpusId: string, patch: Partial<AppState>): Partial<AppState> {
+  return useAppStore.getState().selectedCorpusId === corpusId ? patch : {};
+}
+
 /**
  * Build the dispatch / when-clause context from current state. Every
  * user-driven dispatch site (palette, hotkeys, surface forms, the e2e

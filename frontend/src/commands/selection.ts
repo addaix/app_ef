@@ -17,7 +17,7 @@ import type { ConfirmPolicy } from 'acture/selection';
 import type { Confirmation, SelectionAction } from 'acture/selection';
 import { api } from '@/api/client';
 import type { CorpusInfo } from '@/api/schema';
-import { checkedCorpusIds, useAppStore } from '@/state/store';
+import { checkedCorpusIds, selecting, useAppStore } from '@/state/store';
 import type { AppState } from '@/state/store';
 
 /** One action at a time, shared by the selection bar and the commands. */
@@ -97,8 +97,7 @@ export const deleteCorpora: SelectionAction<CorpusInfo> = {
     const gone = new Set(done.map((c) => c.corpus_id));
     const patch = (s: AppState) => ({
       corpora: s.corpora.filter((c) => !gone.has(c.corpus_id)),
-      selectedCorpusId:
-        s.selectedCorpusId && gone.has(s.selectedCorpusId) ? null : s.selectedCorpusId,
+      ...(s.selectedCorpusId && gone.has(s.selectedCorpusId) ? selecting(null) : {}),
       // The failed ones stay ticked, so the person can try them again.
       checkedCorpusIds: s.checkedCorpusIds.filter((id) => !gone.has(id)),
     });
