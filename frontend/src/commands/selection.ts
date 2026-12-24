@@ -19,6 +19,7 @@ import { api } from '@/api/client';
 import type { CorpusInfo } from '@/api/schema';
 import { checkedCorpusIds, selecting, useAppStore } from '@/state/store';
 import type { AppState } from '@/state/store';
+import { refreshCorpora, startBusy } from './op';
 
 /** One action at a time, shared by the selection bar and the commands. */
 export const selectionLock = createSelectionLock();
@@ -81,7 +82,8 @@ export const deleteCorpora: SelectionAction<CorpusInfo> = {
   async run(targets) {
     const done: CorpusInfo[] = [];
     const failed: { item: CorpusInfo; error: string }[] = [];
-    useAppStore.setState({ busy: 'Deleting…', notice: null });
+    const endBusy = startBusy('Deleting…');
+    useAppStore.setState({ notice: null });
     for (const corpus of targets) {
       try {
         await api.deleteCorpus(corpus.corpus_id);
@@ -104,7 +106,7 @@ export const deleteCorpora: SelectionAction<CorpusInfo> = {
     useAppStore.setState(patch);
     let refreshError: string | null = null;
     try {
-      useAppStore.setState({ corpora: await api.listCorpora() });
+      await refreshCorpora();
     } catch (e) {
       refreshError = e instanceof Error ? e.message : String(e);
     }
@@ -113,8 +115,8 @@ export const deleteCorpora: SelectionAction<CorpusInfo> = {
       : refreshError
         ? `${done.length} ${noun(done.length)} deleted, but the list could not be refreshed: ${refreshError}`
         : null;
+    endBusy();
     useAppStore.setState({
-      busy: null,
       notice: bad
         ? { kind: 'error', message: bad }
         : { kind: 'success', message: `${done.length} ${noun(done.length)} deleted.` },

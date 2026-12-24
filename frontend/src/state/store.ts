@@ -152,9 +152,17 @@ export function selecting(corpusId: string | null): Partial<AppState> {
   return { selectedCorpusId: corpusId, ...NO_RESULTS };
 }
 
-/** `patch`, the results of a query on `corpusId`: nothing when another corpus was selected meanwhile. */
-export function resultsOf(corpusId: string, patch: Partial<AppState>): Partial<AppState> {
-  return useAppStore.getState().selectedCorpusId === corpusId ? patch : {};
+/**
+ * The patch for a new list of the corpora: a selected corpus that is not in it is
+ * not selected any more. Not so for the first list, which may come after a selection.
+ */
+export function listing(corpora: CorpusInfo[], { isFirst = false } = {}) {
+  return ({ selectedCorpusId }: AppState): Partial<AppState> => ({
+    corpora,
+    ...(!isFirst && selectedCorpusId && !corpora.some((c) => c.corpus_id === selectedCorpusId)
+      ? selecting(null)
+      : {}),
+  });
 }
 
 /**
