@@ -9,6 +9,7 @@ import { createRegistry } from 'acture';
 import type { AnyCommandRecord } from 'acture';
 import {
   createCorpusCommand,
+  listCorporaCommand,
   selectCorpusCommand,
 } from './corpus';
 import { selectionCommands } from './selection';
@@ -17,6 +18,7 @@ import { exploreCommand, retrieveCommand, searchCommand } from './query';
 /** All app commands, in palette display order within their categories. */
 export const allCommands: readonly AnyCommandRecord[] = [
   createCorpusCommand,
+  listCorporaCommand,
   selectCorpusCommand,
   ...selectionCommands,
   searchCommand,

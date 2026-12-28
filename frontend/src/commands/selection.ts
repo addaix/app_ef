@@ -19,7 +19,7 @@ import { api } from '@/api/client';
 import type { CorpusInfo } from '@/api/schema';
 import { checkedCorpusIds, selecting, useAppStore } from '@/state/store';
 import type { AppState } from '@/state/store';
-import { refreshCorpora, startBusy } from './op';
+import { deletedIds, refreshCorpora, startBusy } from './op';
 
 /** One action at a time, shared by the selection bar and the commands. */
 export const selectionLock = createSelectionLock();
@@ -88,6 +88,7 @@ export const deleteCorpora: SelectionAction<CorpusInfo> = {
       try {
         await api.deleteCorpus(corpus.corpus_id);
         done.push(corpus);
+        deletedIds.add(corpus.corpus_id);
       } catch (e) {
         failed.push({
           item: corpus,
