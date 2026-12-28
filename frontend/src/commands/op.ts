@@ -53,7 +53,8 @@ export async function refreshCorpora(): Promise<CorpusInfo[] | undefined> {
   const isLatest = beginList();
   try {
     const corpora = await api.listCorpora();
-    if (!isLatest()) return corpora;
+    // Overtaken: what was deleted since it was asked for is left out.
+    if (!isLatest()) return corpora.filter((c) => !deletedIds.has(c.corpus_id));
     useAppStore.setState(listing(corpora, { isFirst: !listedOnce }));
     listedOnce = true;
     return corpora;
