@@ -89,10 +89,7 @@ export const listCorporaCommand = defineCommand({
   execute: (_params, ctx) =>
     runOp(
       'Listing corpora…',
-      async () => {
-        await refreshCorpora();
-        return useAppStore.getState().corpora;
-      },
+      async () => (await refreshCorpora()) ?? useAppStore.getState().corpora,
       () => navTo('corpora', ctx),
     ),
 });

@@ -340,6 +340,7 @@ test('a corpus deleted before its own reading of the list is back stays deleted'
   await deleteRow(page, 'c');
   await asked(3);
   held[2]!();
+  await expect(page.getByText('1 corpus deleted.')).toBeVisible(); // the delete has its list
   held[0]!('fail');
   expect((await created).ok).toBe(true);
   await expect(page.getByLabel('Select c', { exact: true })).toHaveCount(0);

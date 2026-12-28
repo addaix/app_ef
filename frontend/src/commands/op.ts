@@ -10,6 +10,7 @@ import type { Result } from 'acture';
 import { ApiError, api } from '@/api/client';
 import { listing, useAppStore } from '@/state/store';
 import type { AppState } from '@/state/store';
+import type { CorpusInfo } from '@/api/schema';
 
 /** Count the requests of one kind: each call begins one, and gives a test for "none was begun since". */
 export function requests(): () => () => boolean {
@@ -46,14 +47,16 @@ let listedOnce = false;
 /**
  * Read the corpora again. A reading that a later one overtook changes nothing,
  * nor does its failure matter; the latest one throws what the reading throws.
+ * Gives what was read, to a caller that answers with it (`undefined`: overtaken and failed).
  */
-export async function refreshCorpora(): Promise<void> {
+export async function refreshCorpora(): Promise<CorpusInfo[] | undefined> {
   const isLatest = beginList();
   try {
     const corpora = await api.listCorpora();
-    if (!isLatest()) return;
+    if (!isLatest()) return corpora;
     useAppStore.setState(listing(corpora, { isFirst: !listedOnce }));
     listedOnce = true;
+    return corpora;
   } catch (e) {
     if (isLatest()) throw e;
   }
