@@ -1,5 +1,5 @@
 /**
- * Corpus-lifecycle commands: create, select. (Deleting is a selection action:
+ * Corpus-lifecycle commands: list, create, select. (Deleting is a selection action:
  * see `selection.ts`.)
  *
  * Each user-facing operation is one `defineCommand`. The command palette,
@@ -11,7 +11,7 @@ import { defineCommand, ok } from 'acture';
 import { api } from '@/api/client';
 import type { CorpusInfo } from '@/api/schema';
 import { navTo, selecting, useAppStore } from '@/state/store';
-import { refreshCorpora, runOp } from './op';
+import { deletedIds, refreshCorpora, runOp } from './op';
 
 /** `corpora` with `created` in it: a list read meanwhile for something else may not have it yet. */
 const withCorpus = (corpora: CorpusInfo[], created: CorpusInfo) =>
@@ -42,8 +42,9 @@ export const createCorpusCommand = defineCommand({
         "Optional embedder id (e.g. 'openai:text-embedding-3-small'); the server's default is used when omitted.",
       ),
   }),
-  execute: (params, ctx) =>
-    runOp(
+  execute: (params, ctx) => {
+    let listError: string | null = null;
+    return runOp(
       'Creating corpus…',
       async () => {
         const created = await api.createCorpus({
@@ -51,18 +52,48 @@ export const createCorpusCommand = defineCommand({
           corpus_id: params.corpusId,
           embedder: params.embedder,
         });
-        await refreshCorpora();
+        deletedIds.delete(created.corpus_id);
+        // The corpus is made: a list that cannot be read does not undo that.
+        try {
+          await refreshCorpora();
+        } catch (e) {
+          listError = e instanceof Error ? e.message : String(e);
+        }
         return created;
       },
-      (created) => ({
-        corpora: withCorpus(useAppStore.getState().corpora, created),
-        ...selecting(created.corpus_id),
-        ...navTo('corpora', ctx),
-        notice: {
-          kind: 'success',
-          message: `Corpus "${created.corpus_id}" indexed — ${created.n_segments} segments.`,
-        },
-      }),
+      (created) => {
+        // Deleted again while the list was being read: it stays gone.
+        if (deletedIds.has(created.corpus_id)) return {};
+        const indexed = `Corpus "${created.corpus_id}" indexed — ${created.n_segments} segments`;
+        return {
+          corpora: withCorpus(useAppStore.getState().corpora, created),
+          ...selecting(created.corpus_id),
+          ...navTo('corpora', ctx),
+          notice: listError
+            ? { kind: 'error', message: `${indexed}, but the list could not be refreshed: ${listError}` }
+            : { kind: 'success', message: `${indexed}.` },
+        };
+      },
+    );
+  },
+});
+
+/** Read the corpora there are, with the ids that select and delete take. */
+export const listCorporaCommand = defineCommand({
+  id: 'app.corpus.list',
+  title: 'List corpora',
+  description:
+    'List every corpus with its id, size and embedder. The ids are what selecting and deleting a corpus take.',
+  category: 'Corpus',
+  icon: '📚',
+  execute: (_params, ctx) =>
+    runOp(
+      'Listing corpora…',
+      async () => {
+        await refreshCorpora();
+        return useAppStore.getState().corpora;
+      },
+      () => navTo('corpora', ctx),
     ),
 });
 

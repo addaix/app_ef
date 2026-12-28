@@ -61,7 +61,7 @@ export const searchCommand = defineCommand({
         }),
       (searchResults) => ({
         searchResults,
-        lastQuery: params.query,
+        searchQuery: params.query,
         ...navTo('search', ctx),
       }),
       asking(beginSearch, corpusId),
@@ -129,7 +129,7 @@ export const retrieveCommand = defineCommand({
         }),
       (retrieveResults) => ({
         retrieveResults,
-        lastQuery: params.query,
+        retrieveQuery: params.query,
         ...navTo('rag', ctx),
       }),
       asking(beginRetrieve, corpusId),

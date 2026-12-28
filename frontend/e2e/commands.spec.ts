@@ -10,6 +10,7 @@ import { mockBackend } from './_support/backend';
 /** Every command app_ef registers — see `src/commands/registry.ts`. */
 const EXPECTED_COMMAND_IDS = [
   'app.corpus.create',
+  'app.corpus.list',
   'app.corpus.select',
   'app.corpus.deleteSelected',
   'app.search.run',

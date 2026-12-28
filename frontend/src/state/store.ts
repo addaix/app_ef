@@ -83,8 +83,10 @@ export interface AppState {
   retrieveResults: Segment[] | null;
   /** Last corpus map, or `null`. */
   exploreResult: ExploreResult | null;
-  /** The query text that produced the last search / retrieve results. */
-  lastQuery: string;
+  /** The question the search results answer. */
+  searchQuery: string;
+  /** The question the retrieve results answer. */
+  retrieveQuery: string;
   /** The corpora ticked in the table, in table order (distinct from the active corpus). */
   checkedCorpusIds: string[];
   /** The question awaiting a person's yes or no, or `null`. */
@@ -111,7 +113,8 @@ const initialState: AppState = {
   searchResults: null,
   retrieveResults: null,
   exploreResult: null,
-  lastQuery: '',
+  searchQuery: '',
+  retrieveQuery: '',
   checkedCorpusIds: [],
   confirmRequest: null,
   activeSurface: 'corpora',
@@ -144,7 +147,8 @@ const NO_RESULTS = {
   searchResults: null,
   retrieveResults: null,
   exploreResult: null,
-  lastQuery: '',
+  searchQuery: '',
+  retrieveQuery: '',
 } satisfies Partial<AppState>;
 
 /** The patch that makes `corpusId` the selected corpus (`null`: none), without the results of another. */

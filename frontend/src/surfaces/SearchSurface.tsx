@@ -14,6 +14,7 @@ import { Card, CardContent } from '@/components/ui/card';
 export function SearchSurface() {
   const corpusId = useAppStore((s) => s.selectedCorpusId);
   const results = useAppStore((s) => s.searchResults);
+  const answered = useAppStore((s) => s.searchQuery);
   const busy = useAppStore((s) => s.busy);
   const [query, setQuery] = useState('');
 
@@ -54,6 +55,12 @@ export function SearchSurface() {
           {busy != null ? <Spinner /> : 'Search'}
         </Button>
       </form>
+
+      {results != null && (
+        <p className="break-words text-sm text-muted-foreground">
+          Results for <q>{answered}</q>
+        </p>
+      )}
 
       {results != null &&
         (results.length === 0 ? (

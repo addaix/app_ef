@@ -23,6 +23,7 @@ const API_BASE_URL =
 export function RagSurface() {
   const corpusId = useAppStore((s) => s.selectedCorpusId);
   const results = useAppStore((s) => s.retrieveResults);
+  const answered = useAppStore((s) => s.retrieveQuery);
   const busy = useAppStore((s) => s.busy);
   const [query, setQuery] = useState('');
 
@@ -64,6 +65,12 @@ export function RagSurface() {
           {busy != null ? <Spinner /> : 'Retrieve'}
         </Button>
       </form>
+
+      {results != null && (
+        <p className="break-words text-sm text-muted-foreground">
+          Results for <q>{answered}</q>
+        </p>
+      )}
 
       {results != null &&
         (results.length === 0 ? (

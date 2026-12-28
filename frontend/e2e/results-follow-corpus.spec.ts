@@ -294,3 +294,60 @@ test('a new corpus is listed and selected though its reading of the list is over
   await expect(page.locator('header').getByText('c', { exact: true })).toBeVisible();
 });
 
+
+for (const [surface, command] of [
+  ['Search', 'app.search.run'],
+  ['RAG', 'app.rag.retrieve'],
+] as const) {
+  test(`${surface}: the results say which question they answer`, async ({ page, commands }) => {
+    await mockBackend(page, BACKEND);
+    await page.goto('/');
+    await commands.dispatch('app.corpus.select', { corpusId: 'a' });
+    await commands.dispatch(command, { query: 'the first one' });
+    await show(page, surface);
+    await expect(page.getByText(/Results for .*the first one/)).toBeVisible();
+    await page.route(surface === 'Search' ? '**/search' : '**/retrieve', (route) =>
+      route.fulfill({ status: 503, json: { detail: 'down' } }),
+    );
+    await commands.dispatch(command, { query: 'the second one' });
+    await expect(page.getByText(/Results for .*the first one/)).toBeVisible();
+  });
+}
+
+test('a new corpus is listed and selected though the list cannot be read', async ({ page, commands }) => {
+  await mockBackend(page, BACKEND);
+  await page.goto('/');
+  await show(page, 'Corpora');
+  await expect(page.getByLabel('Select b', { exact: true })).toBeVisible();
+  await page.route('**/list_corpora', (route) => route.fulfill({ status: 503, json: { detail: 'down' } }));
+  expect((await commands.dispatch('app.corpus.create', { sources: ['one'] })).ok).toBe(true);
+  await expect(page.getByLabel('Select c', { exact: true })).toBeVisible();
+  await expect(page.getByText(/indexed .* could not be refreshed: down/)).toBeVisible();
+});
+
+test('a corpus deleted before its own reading of the list is back stays deleted', async ({ page, commands }) => {
+  await mockBackend(page, BACKEND);
+  await page.goto('/');
+  await show(page, 'Corpora');
+  await expect(page.getByLabel('Select b', { exact: true })).toBeVisible();
+  const { held, asked } = await holdAll(page, '**/list_corpora');
+  const created = commands.dispatch('app.corpus.create', { sources: ['one'] });
+  await asked(1);
+  const again = commands.dispatch('app.corpus.list', {});
+  await asked(2);
+  held[1]!();
+  await again;
+  await deleteRow(page, 'c');
+  await asked(3);
+  held[2]!();
+  held[0]!('fail');
+  expect((await created).ok).toBe(true);
+  await expect(page.getByLabel('Select c', { exact: true })).toHaveCount(0);
+});
+
+test('the corpora can be listed, with their ids', async ({ page, commands }) => {
+  await mockBackend(page, BACKEND);
+  await page.goto('/');
+  const listed = await commands.dispatch('app.corpus.list', {});
+  expect(listed).toMatchObject({ ok: true, value: [{ corpus_id: 'a' }, { corpus_id: 'b' }] });
+});

@@ -37,6 +37,9 @@ export function startBusy(label: string): () => void {
   };
 }
 
+/** The corpora deleted here, for an answer that was asked for before the delete. */
+export const deletedIds = new Set<string>();
+
 const beginList = requests();
 let listedOnce = false;
 
